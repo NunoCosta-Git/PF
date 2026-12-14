@@ -255,11 +255,28 @@ class PersistenceStore:
             )
         return event[0]
 
-    def record_hashes(self, case_id, evidence_id, md5, sha256):
+    def record_hashes(self, case_id, evidence_id, md5, sha256, comparison=None):
         if not HASH_PATTERNS["md5"].fullmatch(md5 or ""):
             raise ValueError("O MD5 tem de conter 32 caracteres hexadecimais.")
         if not HASH_PATTERNS["sha256"].fullmatch(sha256 or ""):
             raise ValueError("O SHA-256 tem de conter 64 caracteres hexadecimais.")
+
+        if comparison is not None:
+            algorithm = comparison.get("algorithm")
+            if algorithm not in HASH_PATTERNS:
+                raise ValueError("O algoritmo da comparação tem de ser MD5 ou SHA-256.")
+            reference_hash = comparison.get("reference_hash", "")
+            calculated_hash = comparison.get("calculated_hash", "")
+            matches = comparison.get("matches")
+            if not HASH_PATTERNS[algorithm].fullmatch(reference_hash):
+                raise ValueError("O hash de referência tem formato inválido.")
+            expected_calculated_hash = md5 if algorithm == "md5" else sha256
+            if calculated_hash != expected_calculated_hash:
+                raise ValueError("O hash comparado não corresponde ao cálculo registado.")
+            if not isinstance(matches, bool) or matches != (
+                calculated_hash == reference_hash
+            ):
+                raise ValueError("O resultado da comparação não corresponde aos hashes.")
 
         calculated_at = self._timestamp()
         with self._connect() as connection:
@@ -299,6 +316,27 @@ class PersistenceStore:
                     calculated_at,
                 ),
             )
+            if comparison is not None:
+                connection.execute(
+                    """
+                    INSERT INTO audit_events
+                        (id, case_id, evidence_id, operator, action, occurred_at, details_json)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    self._event_values(
+                        case_id,
+                        evidence_id,
+                        evidence["operator"],
+                        "hash_reference_compared",
+                        {
+                            "algorithm": algorithm,
+                            "reference_hash": reference_hash,
+                            "calculated_hash": calculated_hash,
+                            "matches": matches,
+                        },
+                        calculated_at,
+                    ),
+                )
 
     def record_hash_comparison(
         self, case_id, evidence_id, reference_hash, calculated_hashes

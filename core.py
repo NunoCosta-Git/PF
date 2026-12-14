@@ -187,6 +187,33 @@ class ForenseCore:
         except Exception as exc:
             return False, f"Erro ao calcular os hashes: {exc}"
 
+    def comparar_hash_referencia(self, caminho_imagem, algoritmo, hash_referencia):
+        """Compara um hash de referência com o hash calculado da evidência."""
+        algoritmo = str(algoritmo or "").strip().lower()
+        tamanhos = {"md5": 32, "sha256": 64}
+        if algoritmo not in tamanhos:
+            return False, "Escolha MD5 ou SHA-256 para a comparação."
+
+        hash_referencia = str(hash_referencia or "").strip().lower()
+        if len(hash_referencia) != tamanhos[algoritmo] or any(
+            caractere not in "0123456789abcdef" for caractere in hash_referencia
+        ):
+            rotulo = "MD5" if algoritmo == "md5" else "SHA-256"
+            return False, f"O hash de referência {rotulo} tem formato inválido."
+
+        sucesso, hashes = self.calcular_hash(caminho_imagem)
+        if not sucesso:
+            return False, hashes
+
+        calculado = hashes[algoritmo]
+        return True, {
+            **hashes,
+            "algorithm": algoritmo,
+            "reference_hash": hash_referencia,
+            "calculated_hash": calculado,
+            "matches": calculado == hash_referencia,
+        }
+
     def listar_diretorio(self, caminho="/"):
         """Lista entradas do sistema de ficheiros atualmente reconhecido."""
         if not self.img:

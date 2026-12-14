@@ -68,6 +68,15 @@ $env:ENA_FS_FIXTURE_MANIFEST = "C:\lab\manifest.json"
 .\venv\Scripts\python.exe -m unittest discover -s tests -p test_filesystem_fixtures.py -v
 ```
 
+Para executar também o teste de integração NTFS, obtém `ntfs1-gen0.E01` do conjunto NPS Test Disk Images no [Digital Corpora](https://digitalcorpora.org/corpora/disk-images/) e define a variável de ambiente antes da suite:
+
+```powershell
+$env:ENA_NTFS_IMAGE = "C:\caminho\ntfs1-gen0.E01"
+.\venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+O teste confirma NTFS, tamanho lógico de 516554752 bytes, entradas conhecidas na raiz, metadados de `$AttrDef` e listagem do diretório vazio `/RAW`. Sem `ENA_NTFS_IMAGE`, o teste é ignorado. FAT32 e ext4 continuam por validar.
+
 ## 3. Teste manual da interface e de E01
 
 1. Inicia a aplicação Qt: `.\venv\Scripts\python.exe .\interface.py`.
@@ -75,8 +84,8 @@ $env:ENA_FS_FIXTURE_MANIFEST = "C:\lab\manifest.json"
 3. Escolhe **Abrir imagem de evidência** e seleciona um conjunto E01 de laboratório. Se a imagem tiver segmentos (`.E01`, `.E02`, …), mantém todos os segmentos na mesma pasta.
 4. Confirma no registo que a imagem foi aberta e que o sistema de ficheiros foi reconhecido, se suportado. A evidência e a abertura ficam registadas no caso.
 5. Confirma que a lista mostra os nomes, tipos e tamanhos. Abre uma pasta com duplo clique e regressa com **Acima**.
-6. Seleciona **Calcular MD5 + SHA-256** e confirma que os dois valores aparecem no registo. Compara-os com hashes calculados por uma segunda ferramenta independente, aplicada à mesma representação dos dados.
-7. Seleciona **Comparar hash de referência**, introduz um dos valores independentes calculados no passo anterior e confirma a indicação de coincidência. Repete com um valor deliberadamente alterado para confirmar a divergência e consulta ambos os eventos na auditoria; verifica que os detalhes incluem versão da aplicação, parâmetros e resultado. Em E01, usa o hash do conteúdo lógico, não o hash do ficheiro contêiner E01.
+6. Seleciona **Calcular MD5 + SHA-256** e confirma que os dois valores aparecem no registo. Compara-os com hashes calculados por uma segunda ferramenta independente, aplicada à mesma representação dos dados. Para E01, compara o conteúdo lógico exposto pela imagem, não os bytes brutos do ficheiro contentor `.E01`.
+7. Seleciona **Comparar hash de referência**, escolhe MD5 ou SHA-256 e introduz o valor calculado pela ferramenta independente. Confirma a correspondência e que a auditoria guarda referência, valor calculado e resultado. Repete com um valor alterado para confirmar a divergência e verifica que os eventos incluem versão da aplicação, parâmetros e resultado.
 8. Escolhe uma pasta de trabalho separada da evidência e inicia **Carving JPEG / PNG / PDF**. Regista quantos candidatos foram extraídos, os offsets e os tamanhos; confirma que os ficheiros exportados abrem quando aplicável.
 9. Usa **Extrair EXIF de imagem** num JPEG de laboratório com fabricante/modelo conhecidos e, se existir, GPS de teste. Confirma os campos no registo da aplicação.
 10. Seleciona **Gerar relatório PDF** e guarda-o na pasta de resultados. Confirma que inclui caminho/tamanho, hashes, listagem da raiz quando disponível, carving, EXIF e notas de limitação.

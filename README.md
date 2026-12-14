@@ -7,7 +7,7 @@ Protótipo académico de uma aplicação desktop para abrir imagens forenses, ca
 - Abre imagens RAW (`.dd`, `.raw`, `.img`) em modo de leitura.
 - Deteta sistema de ficheiros direto ou em partições quando suportado pelo `pytsk3`.
 - Calcula MD5 e SHA-256 por streaming, sem carregar a imagem toda em memória.
-- Compara um MD5 ou SHA-256 fornecido com o valor calculado e regista o resultado na auditoria do caso.
+- Compara MD5 ou SHA-256 calculado com uma referência introduzida pelo operador e regista o resultado na auditoria do caso.
 - Lista diretórios e assinala entradas marcadas como eliminadas pelo sistema de ficheiros.
 - Mantém hashing e operações de leitura fora da thread da interface.
 - Abre imagens E01 através de `libewf-python` (que fornece o módulo `pyewf`).
@@ -32,6 +32,7 @@ Cada novo evento de auditoria inclui `application_version`, `parameters` e `resu
 
 Foi validado neste workspace com Python 3.13 e as dependências do ambiente `venv`. Seleciona `venv\Scripts\python.exe` como interpretador do VS Code ou usa diretamente esse executável nos comandos.
 O suporte E01 foi testado com `ntfs1-gen2.E01` neste workspace.
+O teste de integração NTFS usa `ntfs1-gen0.E01`, disponível no conjunto NPS Test Disk Images do [Digital Corpora](https://digitalcorpora.org/corpora/disk-images/). Para executá-lo, define `ENA_NTFS_IMAGE` com o caminho local da imagem; sem essa variável, o teste é ignorado. FAT32 e ext4 ainda não têm fixtures de integração validadas.
 
 ## Linux
 
@@ -46,8 +47,8 @@ O carving atual é heurístico: percorre a imagem lógica completa, não apenas 
 O plano recomendado é faseado para estabilizar a integridade antes de aumentar a complexidade:
 
 1. **Consolidar a interface Qt/PySide6:** manter o núcleo forense e a persistência independentes da GUI e validar os fluxos migrados.
-2. **Consolidar MVP/integridade:** comparar hashes com referência e completar proveniência persistida para cada operação.
-3. **Validar sistemas de ficheiros:** executar o harness opcional com imagens-fixture NTFS/FAT32/ext4 e resultados conhecidos; separar listagem de eliminados de recuperação. Ver instruções em [docs/testes-windows.md](docs/testes-windows.md).
+2. **Consolidar MVP/integridade:** comparar hashes com referência e completar a validação da proveniência persistida para cada operação.
+3. **Validar sistemas de ficheiros:** existem harnesses opcionais para fixtures NTFS/FAT32/ext4 e um teste NTFS com fixture NPS; executar com imagens conhecidas e registar os resultados antes de declarar suporte validado. Ver instruções em [docs/testes-windows.md](docs/testes-windows.md).
 4. **Aquisição delimitada:** implementar aquisição verificada apenas se o âmbito e os recursos de teste forem definidos; caso contrário, manter importação de imagens externas.
 5. **Parsers de artefactos:** adicionar Registry, EVTX ou logs Linux um a um, com testes e referência de origem.
 6. **Pesquisa e timeline:** construir sobre artefactos normalizados e testados.

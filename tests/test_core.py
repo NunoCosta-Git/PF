@@ -22,6 +22,36 @@ class ForenseCoreTests(unittest.TestCase):
         self.assertEqual(resultado["md5"], hashlib.md5(dados).hexdigest())
         self.assertEqual(resultado["sha256"], hashlib.sha256(dados).hexdigest())
 
+    def test_hash_reference_comparison_reports_matches_and_mismatches(self):
+        dados = b"imagem de teste"
+        with tempfile.TemporaryDirectory() as pasta:
+            imagem = Path(pasta) / "amostra.dd"
+            imagem.write_bytes(dados)
+            core = ForenseCore()
+
+            sucesso, correspondencia = core.comparar_hash_referencia(
+                str(imagem), "SHA256", hashlib.sha256(dados).hexdigest().upper()
+            )
+            sucesso_divergente, divergencia = core.comparar_hash_referencia(
+                str(imagem), "md5", "0" * 32
+            )
+
+        self.assertTrue(sucesso)
+        self.assertTrue(correspondencia["matches"])
+        self.assertEqual(correspondencia["algorithm"], "sha256")
+        self.assertTrue(sucesso_divergente)
+        self.assertFalse(divergencia["matches"])
+
+    def test_hash_reference_comparison_rejects_invalid_input(self):
+        core = ForenseCore()
+
+        sucesso, mensagem = core.comparar_hash_referencia(
+            "nao_abre_este_ficheiro.dd", "sha256", "invalido"
+        )
+
+        self.assertFalse(sucesso)
+        self.assertIn("formato inválido", mensagem)
+
     def test_raw_image_without_recognized_filesystem_stays_open_for_hashing(self):
         with tempfile.TemporaryDirectory() as pasta:
             imagem = Path(pasta) / "sem_sistema_ficheiros.dd"

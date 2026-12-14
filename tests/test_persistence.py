@@ -148,6 +148,43 @@ class PersistenceStoreTests(unittest.TestCase):
                 other_case_id, evidence_id, "a" * 32, calculated_hashes
             )
 
+    def test_records_hash_reference_comparison_atomically_in_audit(self):
+        image = Path(self.temporary_directory.name) / "evidencia.dd"
+        image.write_bytes(b"evidencia")
+        case_id = self.store.create_case("Caso", "Analista")
+        evidence_id = self.store.register_evidence(case_id, image, image.stat().st_size)
+        comparison = {
+            "algorithm": "sha256",
+            "reference_hash": "0" * 64,
+            "calculated_hash": "b" * 64,
+            "matches": False,
+        }
+
+        self.store.record_hashes(
+            case_id, evidence_id, "a" * 32, "b" * 64, comparison=comparison
+        )
+        events = self.store.list_events(case_id)
+
+        self.assertEqual(
+            [event["action"] for event in events],
+            [
+                "case_created",
+                "evidence_opened",
+                "hashes_calculated",
+                "hash_reference_compared",
+            ],
+        )
+        self.assertEqual(events[-1]["details"]["parameters"], {})
+        self.assertEqual(events[-1]["details"]["result"], comparison)
+        with self.assertRaisesRegex(ValueError, "não corresponde"):
+            self.store.record_hashes(
+                case_id,
+                evidence_id,
+                "a" * 32,
+                "b" * 64,
+                comparison={**comparison, "matches": True},
+            )
+
     def test_event_details_are_valid_json_and_records_are_ordered(self):
         case_id = self.store.create_case("Caso", "Analista")
         event_id = self.store.record_event(case_id, None, "note_added", {"texto": "ação"})

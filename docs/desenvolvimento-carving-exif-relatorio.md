@@ -19,6 +19,8 @@ Preencher os resultados efetivamente observados em cada execução. Usar imagens
 | Teste | Evidência/dados | Resultado esperado | Resultado observado |
 |---|---|---|---|
 | Hash MD5/SHA-256 | Ficheiro pequeno com conteúdo conhecido | Ambos os hashes coincidem com o cálculo independente | Automatizado: passou |
+| Comparação com hash de referência | Hash MD5/SHA-256 conhecido e valor alterado | Registar correspondência ou divergência na auditoria | Automatizado: passou |
+| Integração NTFS/E01 | NPS `ntfs1-gen0.E01` | Reconhecer NTFS, validar entradas/metadados conhecidos e listar a raiz e `/RAW` | Automatizado: passou em Windows; FAT32/ext4 não validados |
 | Carving dos três formatos | Fixture de teste JPEG, PNG e PDF, com assinatura JPEG atravessada pelo limite de bloco | Extrair os bytes exatos e indicar os offsets de origem | Automatizado: passou |
 | Carving E01 | `ntfs1-gen2.E01`, paragem no limite de cinco resultados | Extrair candidatos suportados, registar offset/tamanho e manter a interface utilizável | Execução técnica: cinco candidatos; inclui JPEG e PDF. Esta execução não prova recuperação completa nem validação de ficheiros eliminados |
 | EXIF | JPEG com fabricante/modelo de referência | Identificar os campos inseridos no fixture | Automatizado: passou |
