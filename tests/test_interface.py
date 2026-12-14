@@ -37,6 +37,7 @@ class AppEnaInterfaceTests(unittest.TestCase):
         self.assertFalse(self.window.btn_hash.isEnabled())
         self.assertFalse(self.window.btn_comparar_hash.isEnabled())
         self.assertFalse(self.window.btn_carving.isEnabled())
+        self.assertFalse(self.window.btn_registry.isEnabled())
 
     def test_case_creation_and_selection_update_case_controls(self):
         case_id = self.store.create_case("Caso teste", "Operador teste")
@@ -44,6 +45,7 @@ class AppEnaInterfaceTests(unittest.TestCase):
         self.window._atualizar_casos(selecionar_id=case_id)
         self.assertEqual(self.window._case_id, case_id)
         self.assertTrue(self.window.btn_auditoria.isEnabled())
+        self.assertTrue(self.window.btn_registry.isEnabled())
 
     def test_worker_returns_results_to_the_gui_thread(self):
         loop = QEventLoop()
@@ -62,6 +64,108 @@ class AppEnaInterfaceTests(unittest.TestCase):
 
         self.assertEqual(result[0][0], ("success", 42))
         self.assertIs(result[0][1], main_thread)
+
+    def test_external_image_import_registers_evidence_and_audit(self):
+        image = Path(self.temporary_directory.name) / "imagem_externa.dd"
+        image_bytes = b"imagem previamente adquirida"
+        image.write_bytes(image_bytes)
+        case_id = self.store.create_case("Caso importacao", "Operador")
+
+        sucesso, mensagem, entradas, evidence_id, returned_case_id = (
+            self.window._abrir_e_listar(str(image), case_id)
+        )
+
+        self.assertTrue(sucesso, mensagem)
+        self.assertEqual(entradas, [])
+        self.assertIsNotNone(evidence_id)
+        self.assertEqual(returned_case_id, case_id)
+        self.assertEqual(image.read_bytes(), image_bytes)
+
+        events = self.store.list_events(case_id)
+        self.assertEqual(
+            [event["action"] for event in events],
+            ["case_created", "evidence_opened", "directory_list_unavailable"],
+        )
+        imported = events[1]
+        self.assertEqual(
+            imported["details"]["parameters"]["path"], str(image.resolve())
+        )
+        self.assertEqual(
+            imported["details"]["result"]["size_bytes"], len(image_bytes)
+        )
+
+    def test_failed_external_image_import_is_audited(self):
+        image = Path(self.temporary_directory.name) / "inexistente.dd"
+        case_id = self.store.create_case("Caso importacao", "Operador")
+
+        sucesso, mensagem, entradas, evidence_id, returned_case_id = (
+            self.window._abrir_e_listar(str(image), case_id)
+        )
+
+        self.assertFalse(sucesso)
+        self.assertIn("não existe", mensagem)
+        self.assertEqual(entradas, [])
+        self.assertIsNone(evidence_id)
+        self.assertIsNone(returned_case_id)
+        events = self.store.list_events(case_id)
+        self.assertEqual(
+            [event["action"] for event in events],
+            ["case_created", "image_open_failed"],
+        )
+        self.assertEqual(
+            events[-1]["details"]["parameters"]["path"], str(image)
+        )
+        self.assertIn("error", events[-1]["details"]["result"])
+
+    def test_registry_hive_is_registered_and_parsed_result_is_audited(self):
+        hive = Path(__file__).parent / "fixtures" / "registry_issue22.hive"
+        case_id = self.store.create_case("Caso Registry", "Operador")
+
+        sucesso, resultado = self.window._executar_parse_registry(
+            str(hive), "", case_id
+        )
+
+        self.assertTrue(sucesso, resultado)
+        values_by_name = {
+            value["name"]: value for value in resultado["values"]
+        }
+        self.assertEqual(
+            values_by_name["TimeZoneKeyName"]["data"],
+            "W. Europe Standard Time",
+        )
+        events = self.store.list_events(case_id)
+        self.assertEqual(
+            [event["action"] for event in events],
+            ["case_created", "evidence_opened", "registry_key_parsed"],
+        )
+        self.assertEqual(
+            events[-1]["details"]["parameters"]["path"], str(hive.resolve())
+        )
+        self.assertEqual(
+            events[-1]["details"]["result"]["values"],
+            resultado["values"],
+        )
+
+    def test_registry_parse_failure_is_audited_against_imported_hive(self):
+        hive = Path(__file__).parent / "fixtures" / "registry_issue22.hive"
+        case_id = self.store.create_case("Caso Registry", "Operador")
+
+        sucesso, mensagem = self.window._executar_parse_registry(
+            str(hive), "Chave\\Inexistente", case_id
+        )
+
+        self.assertFalse(sucesso)
+        self.assertIn("Registry key not found", mensagem)
+        events = self.store.list_events(case_id)
+        self.assertEqual(
+            [event["action"] for event in events],
+            ["case_created", "evidence_opened", "registry_parse_failed"],
+        )
+        self.assertEqual(
+            events[-1]["details"]["parameters"]["key_path"],
+            "Chave\\Inexistente",
+        )
+        self.assertIn("error", events[-1]["details"]["result"])
 
     def test_hash_comparison_calculates_persists_and_audits_reference(self):
         image = Path(self.temporary_directory.name) / "evidencia.dd"

@@ -67,6 +67,15 @@ class FilesystemFixtureTests(unittest.TestCase):
             )
         if not isinstance(fixture["directories"], dict) or not fixture["directories"]:
             raise AssertionError("Cada fixture tem de declarar diretórios e entradas esperadas.")
+        partition = fixture.get("partition")
+        if partition is not None:
+            if not isinstance(partition, dict):
+                raise AssertionError("O campo 'partition' tem de ser um objeto.")
+            for required in ("start_bytes", "size_bytes"):
+                if not isinstance(partition.get(required), int):
+                    raise AssertionError(
+                        f"Fixture com partição sem valor inteiro '{required}'."
+                    )
 
     def test_reference_filesystems_are_detected_and_listed_read_only(self):
         for fixture in self.manifest["fixtures"]:
@@ -89,6 +98,31 @@ class FilesystemFixtureTests(unittest.TestCase):
                         f"Esperado {fixture['filesystem']} ({expected_type}); "
                         f"pytsk3 reportou ftype={actual_type}.",
                     )
+
+                    expected_partition = fixture.get("partition")
+                    if expected_partition is not None:
+                        recognized_partitions = [
+                            partition
+                            for partition in core.particoes
+                            if partition["sistema_ficheiros"] == "Reconhecido"
+                        ]
+                        self.assertEqual(
+                            len(recognized_partitions),
+                            1,
+                            "Esperada exatamente uma partição com sistema de ficheiros reconhecido.",
+                        )
+                        partition = recognized_partitions[0]
+                        self.assertEqual(
+                            partition["inicio_bytes"],
+                            expected_partition["start_bytes"],
+                        )
+                        self.assertEqual(
+                            partition["tamanho_bytes"],
+                            expected_partition["size_bytes"],
+                        )
+                        self.assertEqual(
+                            core.sistema_ficheiros, "Reconhecido numa partição"
+                        )
 
                     for directory_path, expected_entries in fixture["directories"].items():
                         with self.subTest(directory=directory_path):

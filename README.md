@@ -12,10 +12,11 @@ Protótipo académico de uma aplicação desktop para abrir imagens forenses, ca
 - Mantém hashing e operações de leitura fora da thread da interface.
 - Abre imagens E01 através de `libewf-python` (que fornece o módulo `pyewf`).
 - Procura assinaturas JPEG, PNG e PDF em blocos e extrai metadados EXIF/GPS de JPEGs recuperados.
+- Permite selecionar um hive Windows Registry, analisar uma chave e associar o resultado e a origem à auditoria do caso.
 - Gera relatórios PDF com hashes, lista da raiz, offsets/tamanhos do carving, EXIF e limitações.
 - Regista casos, evidências, hashes e ações numa base SQLite local em `dados/ena.sqlite3`, com versão da aplicação, parâmetros e resultados nos eventos de auditoria.
 - Protege os registos persistidos contra UPDATE/DELETE pela aplicação e por triggers SQLite.
-- Inclui harness de integração opcional para testar NTFS, FAT32 e ext4 com imagens-fixture externas; esses formatos ainda não estão validados neste workspace.
+- Inclui harness de integração opcional para validar sistemas de ficheiros e partições com imagens-fixture externas; NTFS, FAT32 e deteção de uma partição MBR passaram os testes neste workspace. Ext4 continua pendente.
 
 A imagem `teste.dd` existente no workspace não tem um sistema de ficheiros/tabela de partições reconhecido pelo backend testado. A aplicação consegue abri-la para hashing, mas não consegue mostrar ficheiros dessa imagem.
 
@@ -32,7 +33,7 @@ Cada novo evento de auditoria inclui `application_version`, `parameters` e `resu
 
 Foi validado neste workspace com Python 3.13 e as dependências do ambiente `venv`. Seleciona `venv\Scripts\python.exe` como interpretador do VS Code ou usa diretamente esse executável nos comandos.
 O suporte E01 foi testado com `ntfs1-gen2.E01` neste workspace.
-O teste de integração NTFS usa `ntfs1-gen0.E01`, disponível no conjunto NPS Test Disk Images do [Digital Corpora](https://digitalcorpora.org/corpora/disk-images/). Para executá-lo, define `ENA_NTFS_IMAGE` com o caminho local da imagem; sem essa variável, o teste é ignorado. FAT32 e ext4 ainda não têm fixtures de integração validadas.
+O teste de integração NTFS usa `ntfs1-gen0.E01`, disponível no conjunto NPS Test Disk Images do [Digital Corpora](https://digitalcorpora.org/corpora/disk-images/). Para executá-lo, define `ENA_NTFS_IMAGE` com o caminho local da imagem; sem essa variável, o teste é ignorado. A fixture `fat32.dd` também passou o harness com manifesto externo. Ext4 ainda não tem fixture validada.
 
 ## Linux
 
@@ -40,7 +41,7 @@ Instalar Python 3, `python3-venv` e as dependências de sistema necessárias par
 
 ## Limites importantes
 
-O carving atual é heurístico: percorre a imagem lógica completa, não apenas blocos não alocados; pode encontrar ficheiros alocados, falsos positivos ou conteúdo incompleto, e limita cada candidato a 128 MiB. Não é recuperação avançada de ficheiros eliminados. Este protótipo também **não** faz aquisição de discos físicos, não implementa bloqueio físico de escrita nem uma cadeia de custódia criptograficamente inviolável, validação formal, análise de RAM, parsers de artefactos, indexação ou timeline. Não deve ser apresentado como ferramenta validada para uso probatório. A imagem deve ser uma cópia forense já adquirida, e os testes devem usar imagens de laboratório.
+O carving atual é heurístico: percorre a imagem lógica completa, não apenas blocos não alocados; pode encontrar ficheiros alocados, falsos positivos ou conteúdo incompleto, e limita cada candidato a 128 MiB. Não é recuperação avançada de ficheiros eliminados. Este protótipo também **não** faz aquisição de discos físicos, não implementa bloqueio físico de escrita nem uma cadeia de custódia criptograficamente inviolável, validação formal, análise de RAM, parsers EVTX/logs Linux, indexação ou timeline. O parser Registry inicial está integrado no fluxo do caso, mas não percorre o hive inteiro, não extrai offsets e carrega o hive completo em memória. Não deve ser apresentado como ferramenta validada para uso probatório. A imagem deve ser uma cópia forense já adquirida, e os testes devem usar imagens de laboratório.
 
 ## Próximas fases
 
@@ -48,9 +49,9 @@ O plano recomendado é faseado para estabilizar a integridade antes de aumentar 
 
 1. **Consolidar a interface Qt/PySide6:** manter o núcleo forense e a persistência independentes da GUI e validar os fluxos migrados.
 2. **Consolidar MVP/integridade:** comparar hashes com referência e completar a validação da proveniência persistida para cada operação.
-3. **Validar sistemas de ficheiros:** existem harnesses opcionais para fixtures NTFS/FAT32/ext4 e um teste NTFS com fixture NPS; executar com imagens conhecidas e registar os resultados antes de declarar suporte validado. Ver instruções em [docs/testes-windows.md](docs/testes-windows.md).
-4. **Aquisição delimitada:** implementar aquisição verificada apenas se o âmbito e os recursos de teste forem definidos; caso contrário, manter importação de imagens externas.
-5. **Parsers de artefactos:** adicionar Registry, EVTX ou logs Linux um a um, com testes e referência de origem.
+3. **Validar sistemas de ficheiros:** NTFS, FAT32 e deteção de uma partição MBR passaram testes de integração neste workspace; validar ext4 e executar a matriz aplicável em Linux antes de fechar a fase. Ver instruções e resultados em [docs/testes-windows.md](docs/testes-windows.md).
+4. **Importação de imagens externas:** concluída e testada para imagens existentes; a aplicação não adquire discos físicos.
+5. **Parsers de artefactos:** parser Registry inicial integrado no fluxo do caso e na auditoria; validar manualmente na interface antes de adicionar EVTX ou logs Linux, um parser de cada vez.
 6. **Pesquisa e timeline:** construir sobre artefactos normalizados e testados.
 7. **Memória e entrega:** integrar Volatility 3 isoladamente e validar instalação, operação offline, backup/restauro e comportamento em Windows/Linux.
 

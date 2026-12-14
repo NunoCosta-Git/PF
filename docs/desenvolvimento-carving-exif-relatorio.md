@@ -20,7 +20,9 @@ Preencher os resultados efetivamente observados em cada execução. Usar imagens
 |---|---|---|---|
 | Hash MD5/SHA-256 | Ficheiro pequeno com conteúdo conhecido | Ambos os hashes coincidem com o cálculo independente | Automatizado: passou |
 | Comparação com hash de referência | Hash MD5/SHA-256 conhecido e valor alterado | Registar correspondência ou divergência na auditoria | Automatizado: passou |
-| Integração NTFS/E01 | NPS `ntfs1-gen0.E01` | Reconhecer NTFS, validar entradas/metadados conhecidos e listar a raiz e `/RAW` | Automatizado: passou em Windows; FAT32/ext4 não validados |
+| Importação de imagem externa | Imagem RAW de teste e caminho inexistente | Registar caminho/tamanho e eventos; falha visível e auditada; bytes de origem preservados | Automatizado: sucesso e falha passaram |
+| Parser Windows Registry | Hive SYSTEM de referência `registry_issue22.hive` | Extrair valor tipado e timestamp com caminho de origem; associar evidência e resultado ao caso; auditar falha de chave | Automatizado: parser e integração de sucesso/falha passaram; ensaio manual da interface pendente |
+| Integração NTFS/E01, FAT32 e partições | NPS `ntfs1-gen0.E01`, `fat32.dd` e `fat32-mbr.dd` | Reconhecer os sistemas de ficheiros, validar entradas/metadados conhecidos, partição e diretórios esperados | Automatizado: NTFS, FAT32 e partição MBR passaram em Windows; ext4 pendente |
 | Carving dos três formatos | Fixture de teste JPEG, PNG e PDF, com assinatura JPEG atravessada pelo limite de bloco | Extrair os bytes exatos e indicar os offsets de origem | Automatizado: passou |
 | Carving E01 | `ntfs1-gen2.E01`, paragem no limite de cinco resultados | Extrair candidatos suportados, registar offset/tamanho e manter a interface utilizável | Execução técnica: cinco candidatos; inclui JPEG e PDF. Esta execução não prova recuperação completa nem validação de ficheiros eliminados |
 | EXIF | JPEG com fabricante/modelo de referência | Identificar os campos inseridos no fixture | Automatizado: passou |

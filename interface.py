@@ -1,5 +1,7 @@
+import json
 import os
 import posixpath
+import sqlite3
 import sys
 
 from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, Signal
@@ -23,6 +25,7 @@ from PySide6.QtWidgets import (
 )
 
 from core import ForenseCore
+from parsers.registry import parse_registry_key
 from persistence import PersistenceStore
 
 
@@ -116,6 +119,9 @@ class AppEna(QMainWindow):
         self.btn_exif = QPushButton("Extrair EXIF de imagem")
         self.btn_exif.clicked.connect(self.iniciar_extracao_exif)
         acoes.addWidget(self.btn_exif)
+        self.btn_registry = QPushButton("Analisar hive Registry")
+        self.btn_registry.clicked.connect(self.selecionar_hive_registry)
+        acoes.addWidget(self.btn_registry)
         self.btn_relatorio = QPushButton("Gerar relatório PDF")
         self.btn_relatorio.clicked.connect(self.iniciar_relatorio)
         acoes.addWidget(self.btn_relatorio)
@@ -245,6 +251,7 @@ class AppEna(QMainWindow):
         self.btn_carving.setEnabled(evidencia_disponivel)
         self.btn_relatorio.setEnabled(evidencia_disponivel)
         self.btn_exif.setEnabled(not ocupado)
+        self.btn_registry.setEnabled(not ocupado and self._case_id is not None)
         self.btn_auditoria.setEnabled(not ocupado and self._case_id is not None)
         self.btn_acima.setEnabled(not ocupado and self.core.fs is not None)
 
@@ -322,6 +329,129 @@ class AppEna(QMainWindow):
                 f"  Evidência: {evento['evidence_id'] or '—'}\n"
                 f"  Detalhes: {evento['details_json']}\n"
             )
+        layout.addWidget(texto)
+        janela.exec()
+
+    def selecionar_hive_registry(self):
+        if self._ocupado:
+            return
+        if not self._case_id:
+            QMessageBox.warning(
+                self, "Caso obrigatório", "Crie ou selecione um caso antes de analisar um hive."
+            )
+            return
+        caminho, _ = QFileDialog.getOpenFileName(
+            self,
+            "Selecione um hive Windows Registry",
+            os.getcwd(),
+            "Hives Registry (*.hive *.dat SYSTEM SOFTWARE SAM SECURITY DEFAULT NTUSER.DAT UsrClass.dat);;Todos os ficheiros (*)",
+        )
+        if not caminho:
+            return
+        chave, aceite = QInputDialog.getText(
+            self,
+            "Chave Registry",
+            "Chave relativa ao hive (deixa vazio para analisar a raiz):",
+        )
+        if not aceite:
+            return
+
+        case_id = self._case_id
+        self._definir_ocupado(True)
+        self._set_estado("A analisar hive Registry…", "#e3b341")
+        self._log_main(f"A importar hive Registry: {caminho}")
+        self._start_worker(
+            lambda: self._executar_parse_registry(caminho, chave, case_id),
+            self._finalizar_parse_registry,
+        )
+
+    def _executar_parse_registry(self, caminho, chave, case_id):
+        try:
+            tamanho = os.path.getsize(caminho)
+            evidence_id = self.store.register_evidence(case_id, caminho, tamanho)
+        except OSError as exc:
+            erro_auditoria = self._registar_evento(
+                case_id,
+                None,
+                "registry_import_failed",
+                {
+                    "parameters": {"path": caminho},
+                    "result": {"error": str(exc)},
+                },
+            )
+            mensagem = f"Não foi possível importar o hive Registry: {exc}"
+            if erro_auditoria:
+                mensagem += f" Falha ao registar a auditoria: {erro_auditoria}"
+            return False, mensagem
+        except (ValueError, sqlite3.Error) as exc:
+            return False, f"Não foi possível registar o hive no caso: {exc}"
+
+        try:
+            resultado = parse_registry_key(caminho, chave)
+        except (KeyError, OSError, TypeError, ValueError) as exc:
+            erro_auditoria = self._registar_evento(
+                case_id,
+                evidence_id,
+                "registry_parse_failed",
+                {
+                    "parameters": {"path": caminho, "key_path": chave},
+                    "result": {"error": str(exc)},
+                },
+            )
+            mensagem = f"Não foi possível analisar o hive Registry: {exc}"
+            if erro_auditoria:
+                mensagem += f" Falha ao registar a auditoria: {erro_auditoria}"
+            return False, mensagem
+
+        try:
+            self.store.record_event(
+                case_id,
+                evidence_id,
+                "registry_key_parsed",
+                {
+                    "parameters": {
+                        "path": caminho,
+                        "key_path": resultado["key_path"],
+                    },
+                    "result": {
+                        "hive_type": resultado["hive_type"],
+                        "last_written": resultado["last_written"],
+                        "subkeys": resultado["subkeys"],
+                        "values": resultado["values"],
+                    },
+                },
+            )
+        except (ValueError, sqlite3.Error) as exc:
+            return (
+                False,
+                f"A chave foi analisada, mas não foi possível registar o resultado: {exc}",
+            )
+        return True, resultado
+
+    def _finalizar_parse_registry(self, resultado):
+        sucesso, dados = resultado
+        self._definir_ocupado(False)
+        if not sucesso:
+            self._log_main(dados)
+            self._set_estado("Falha na análise Registry", "#ff7b72")
+            QMessageBox.critical(self, "Windows Registry", dados)
+            return
+
+        self._log_main(
+            f"Chave Registry analisada: {dados['key_path']} | "
+            f"{len(dados['values'])} valores | {len(dados['subkeys'])} subchaves"
+        )
+        self._set_estado("Hive Registry analisado", "#3fb950")
+        self._mostrar_resultado_registry(dados)
+
+    def _mostrar_resultado_registry(self, resultado):
+        janela = QDialog(self)
+        janela.setWindowTitle("Resultado da análise Windows Registry")
+        janela.resize(820, 560)
+        layout = QVBoxLayout(janela)
+        texto = QTextEdit()
+        texto.setReadOnly(True)
+        texto.setPlainText(json.dumps(resultado, indent=2, ensure_ascii=False))
         layout.addWidget(texto)
         janela.exec()
 
